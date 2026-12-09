@@ -62,20 +62,27 @@ jobs:
                       dt = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
                       ts = int(dt.timestamp() * 1000)
                       saat_str = dt.strftime("%d.%m %H:%M")
-                      home = (m.get("team1") or {}).get("shortName") or (m.get("team1") or {}).get("teamName") or "Ev Sahibi"
-                      away = (m.get("team2") or {}).get("shortName") or (m.get("team2") or {}).get("teamName") or "Deplasman"
+                      t1 = m.get("team1") or {}
+                      t2 = m.get("team2") or {}
+                      home = t1.get("shortName") or t1.get("teamName") or "Ev Sahibi"
+                      away = t2.get("shortName") or t2.get("teamName") or "Deplasman"
                       res_list = m.get("matchResults") or []
                       last_res = res_list[-1] if res_list else None
                       if m.get("matchIsFinished") and last_res:
-                          badge = f"<span class=\"score-pill\">MS {last_res.get(\"pointsTeam1\", 0)}-{last_res.get(\"pointsTeam2\", 0)}</span>"
+                          p1 = last_res.get("pointsTeam1", 0)
+                          p2 = last_res.get("pointsTeam2", 0)
+                          badge = f"<span class=\"score-pill\">MS {p1}-{p2}</span>"
                           st = "post"
                       elif not m.get("matchIsFinished") and last_res:
-                          badge = f"<span class=\"live-pill\"><span class=\"live-dot\"></span>CANLI • {last_res.get(\"pointsTeam1\", 0)}-{last_res.get(\"pointsTeam2\", 0)}</span>"
+                          p1 = last_res.get("pointsTeam1", 0)
+                          p2 = last_res.get("pointsTeam2", 0)
+                          badge = f"<span class=\"live-pill\"><span class=\"live-dot\"></span>CANLI • {p1}-{p2}</span>"
                           st = "in"
                       else:
                           badge = f"<span class=\"channel-pill\">{saat_str}</span>"
                           st = "pre"
-                      add_match(f"oldb_{shortcut}_{m.get(\"matchID\")}", kat, lig_adi, f"{home} - {away}", ts, saat_str, badge, st)
+                      mid_val = m.get("matchID")
+                      add_match(f"oldb_{shortcut}_{mid_val}", kat, lig_adi, f"{home} - {away}", ts, saat_str, badge, st)
               except Exception:
                   pass
 
@@ -114,9 +121,12 @@ jobs:
                               saat_str = f"{d_raw} {t_raw}".strip()
                           hs = ev.get("intHomeScore")
                           aws = ev.get("intAwayScore")
-                          status_txt = (ev.get("strStatus") or "").lower()
+                          status_raw = ev.get("strStatus") or ""
+                          status_txt = status_raw.lower()
                           if any(k in status_txt for k in ["live", "1h", "2h", "ht"]):
-                              badge = f"<span class=\"live-pill\"><span class=\"live-dot\"></span>CANLI {ev.get(\"strStatus\") or \"\"} • {hs or 0}-{aws or 0}</span>"
+                              sc1 = hs if hs is not None else 0
+                              sc2 = aws if aws is not None else 0
+                              badge = f"<span class=\"live-pill\"><span class=\"live-dot\"></span>CANLI {status_raw} • {sc1}-{sc2}</span>"
                               st = "in"
                           elif hs not in [None, ""] and aws not in [None, ""]:
                               badge = f"<span class=\"score-pill\">MS {hs}-{aws}</span>"
@@ -124,7 +134,9 @@ jobs:
                           else:
                               badge = f"<span class=\"channel-pill\">{saat_str}</span>"
                               st = "pre"
-                          add_match(f"sdb_{ev.get(\"idEvent\")}", kat, lig_adi, f"{home} - {away}", ts, saat_str, badge, st, ev.get("strTVStation") or "")
+                          eid = ev.get("idEvent")
+                          tv = ev.get("strTVStation") or ""
+                          add_match(f"sdb_{eid}", kat, lig_adi, f"{home} - {away}", ts, saat_str, badge, st, tv)
                   except Exception:
                       pass
 
