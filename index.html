@@ -708,167 +708,68 @@
     let currentMod = "ozet";
     let medyaTypeTab = "Kitap";
     let medyaStatusFilter = "Tümü";
-    let futbolTab = "ligler";
-    let seciliLig = "Tümü";
-    let seciliKupa = "Tümü";
-    let futbolKaynak = "canli"; // 'canli' | 'manuel'
-    let canliMaclar = [];
-    let canliYukleniyor = false;
-    let canliHata = "";
-    let canliSonGuncelleme = "";
+    let futbolLeagueKey = "super-lig";
+    let futbolViewTab = "puan"; // 'puan' | 'canli'
 
-    // CORS uyumlu açık API kaynakları (TheSportsDB public test key '3' + OpenLigaDB)
-    const SPORTSDB_LEAGUES = [
-      { id: "4328", kategori: "lig", lig: "Premier Lig" },
-      { id: "4335", kategori: "lig", lig: "La Liga" },
-      { id: "4332", kategori: "lig", lig: "Serie A" },
-      { id: "4331", kategori: "lig", lig: "Bundesliga" },
-      { id: "4334", kategori: "lig", lig: "Ligue 1" },
-      { id: "4339", kategori: "lig", lig: "Süper Lig" },
-      { id: "4480", kategori: "avrupa", lig: "UEFA Şampiyonlar Ligi" },
-      { id: "4481", kategori: "avrupa", lig: "UEFA Avrupa Ligi" }
+    // Gömülebilir ücretsiz widget kaynakları (dış sekmeye yönlendirme yapmaz)
+    const FUTBOL_EMBED_LEAGUES = [
+      {
+        key: "super-lig",
+        name: "Süper Lig",
+        cat: "lig",
+        standingsUrl: "https://www.scorebat.com/embed/league/turkey-super-lig/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      },
+      {
+        key: "premier-league",
+        name: "Premier Lig",
+        cat: "lig",
+        standingsUrl: "https://www.scorebat.com/embed/league/england-premier-league/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      },
+      {
+        key: "la-liga",
+        name: "La Liga",
+        cat: "lig",
+        standingsUrl: "https://www.scorebat.com/embed/league/spain-la-liga/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      },
+      {
+        key: "serie-a",
+        name: "Serie A",
+        cat: "lig",
+        standingsUrl: "https://www.scorebat.com/embed/league/italy-serie-a/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      },
+      {
+        key: "bundesliga",
+        name: "Bundesliga",
+        cat: "lig",
+        standingsUrl: "https://www.scorebat.com/embed/league/germany-bundesliga/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      },
+      {
+        key: "ligue-1",
+        name: "Ligue 1",
+        cat: "lig",
+        standingsUrl: "https://www.scorebat.com/embed/league/france-ligue-1/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      },
+      {
+        key: "ucl",
+        name: "Şampiyonlar Ligi",
+        cat: "avrupa",
+        standingsUrl: "https://www.scorebat.com/embed/league/champions-league/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      },
+      {
+        key: "uel",
+        name: "Avrupa Ligi",
+        cat: "avrupa",
+        standingsUrl: "https://www.scorebat.com/embed/league/europa-league/?theme=dark",
+        livescoreUrl: "https://www.scorebat.com/embed/livescore/?theme=dark"
+      }
     ];
-
-    function buildMatchFromSportsDB(ev, item) {
-      const home = ev.strHomeTeam || "Ev Sahibi";
-      const away = ev.strAwayTeam || "Deplasman";
-      const dateRaw = ev.dateEvent || "";
-      const timeRaw = (ev.strTime || "00:00:00").slice(0, 5);
-      const dt = dateRaw ? new Date(`${dateRaw}T${timeRaw}:00`) : new Date(ev.strTimestamp || Date.now());
-      const tarihStr = isNaN(dt.getTime())
-        ? dateRaw
-        : dt.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
-      const saatStr = isNaN(dt.getTime())
-        ? timeRaw
-        : dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-
-      const hasHomeScore = ev.intHomeScore !== null && ev.intHomeScore !== undefined && ev.intHomeScore !== "";
-      const hasAwayScore = ev.intAwayScore !== null && ev.intAwayScore !== undefined && ev.intAwayScore !== "";
-      const statusStr = (ev.strStatus || "").toLowerCase();
-
-      let durumBadge = "";
-      let stateType = "pre";
-      if (statusStr.includes("live") || statusStr.includes("1h") || statusStr.includes("2h") || statusStr.includes("ht")) {
-        stateType = "in";
-        durumBadge = `<span class="live-pill"><span class="live-dot"></span>CANLI ${ev.strStatus || ""} • ${ev.intHomeScore ?? 0}-${ev.intAwayScore ?? 0}</span>`;
-      } else if (hasHomeScore && hasAwayScore && (statusStr.includes("ft") || statusStr.includes("match finished") || dt < new Date(Date.now() - 2 * 3600 * 1000))) {
-        stateType = "post";
-        durumBadge = `<span class="score-pill">MS ${ev.intHomeScore}-${ev.intAwayScore}</span>`;
-      } else {
-        durumBadge = `<span class="channel-pill">${tarihStr} • ${saatStr}</span>`;
-      }
-
-      return {
-        id: `sdb_${ev.idEvent || `${home}_${away}_${dateRaw}`}`,
-        kategori: item.kategori,
-        lig: item.lig,
-        mac: `${home} - ${away}`,
-        tarihTs: isNaN(dt.getTime()) ? Date.now() : dt.getTime(),
-        saat: `${tarihStr} ${saatStr}`,
-        durumBadge,
-        stateType,
-        kanal: ev.strTVStation || ""
-      };
-    }
-
-    async function fetchCanliMaclar(force = false) {
-      if (canliYukleniyor) return;
-      if (!force && canliMaclar.length > 0) return;
-      canliYukleniyor = true;
-      canliHata = "";
-      if (currentMod === "maclar") renderPanel();
-
-      try {
-        const allMatches = [];
-        const seenKeys = new Set();
-
-        const requests = SPORTSDB_LEAGUES.flatMap((item) => [
-          fetch(`https://www.thesportsdb.com/api/v1/json/3/eventsnextleague.php?id=${item.id}`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((d) => (d?.events || []).map((ev) => ({ ev, item })))
-            .catch(() => []),
-          fetch(`https://www.thesportsdb.com/api/v1/json/3/eventspastleague.php?id=${item.id}`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((d) => (d?.events || []).slice(0, 6).map((ev) => ({ ev, item })))
-            .catch(() => [])
-        ]);
-
-        const responses = await Promise.all(requests);
-        responses.flat().forEach(({ ev, item }) => {
-          const parsed = buildMatchFromSportsDB(ev, item);
-          const uniqueKey = `${parsed.lig}__${parsed.mac}__${parsed.saat}`;
-          if (!seenKeys.has(uniqueKey)) {
-            seenKeys.add(uniqueKey);
-            allMatches.push(parsed);
-          }
-        });
-
-        // Ayrıca Bundesliga için OpenLigaDB yedek/ek verisi
-        try {
-          const blRes = await fetch("https://api.openligadb.de/getmatchdata/bl1");
-          if (blRes.ok) {
-            const blMatches = await blRes.json();
-            const nowTs = Date.now();
-            const windowMin = nowTs - 3 * 24 * 3600 * 1000;
-            const windowMax = nowTs + 10 * 24 * 3600 * 1000;
-            (blMatches || []).forEach((m) => {
-              const dt = new Date(m.matchDateTimeUTC || m.matchDateTime);
-              const ts = dt.getTime();
-              if (isNaN(ts) || ts < windowMin || ts > windowMax) return;
-              const home = m.team1?.shortName || m.team1?.teamName || "Ev Sahibi";
-              const away = m.team2?.shortName || m.team2?.teamName || "Deplasman";
-              const tarihStr = dt.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
-              const saatStr = dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-              const lastRes = (m.matchResults || []).slice(-1)[0];
-              let durumBadge = `<span class="channel-pill">${tarihStr} • ${saatStr}</span>`;
-              let stateType = "pre";
-              if (m.matchIsFinished && lastRes) {
-                stateType = "post";
-                durumBadge = `<span class="score-pill">MS ${lastRes.pointsTeam1}-${lastRes.pointsTeam2}</span>`;
-              } else if (!m.matchIsFinished && lastRes) {
-                stateType = "in";
-                durumBadge = `<span class="live-pill"><span class="live-dot"></span>CANLI • ${lastRes.pointsTeam1}-${lastRes.pointsTeam2}</span>`;
-              }
-              const parsed = {
-                id: `oldb_${m.matchID}`,
-                kategori: "lig",
-                lig: "Bundesliga",
-                mac: `${home} - ${away}`,
-                tarihTs: ts,
-                saat: `${tarihStr} ${saatStr}`,
-                durumBadge,
-                stateType,
-                kanal: ""
-              };
-              const uniqueKey = `${parsed.lig}__${parsed.mac}__${parsed.saat}`;
-              if (!seenKeys.has(uniqueKey)) {
-                seenKeys.add(uniqueKey);
-                allMatches.push(parsed);
-              }
-            });
-          }
-        } catch {}
-
-        allMatches.sort((a, b) => {
-          if (a.stateType === "in" && b.stateType !== "in") return -1;
-          if (b.stateType === "in" && a.stateType !== "in") return 1;
-          return a.tarihTs - b.tarihTs;
-        });
-
-        canliMaclar = allMatches;
-        const now = new Date();
-        canliSonGuncelleme = now.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-        if (allMatches.length === 0) {
-          canliHata = "Şu an açık API'lerden maç verisi dönmedi; Manuel Listem sekmesini kullanabilirsin.";
-        }
-      } catch {
-        canliHata = "İnternetten maç verisi çekilemedi.";
-      } finally {
-        canliYukleniyor = false;
-        renderGrid();
-        if (currentMod === "maclar") renderPanel();
-      }
-    }
 
     let selectedSubTpl = "youtube";
     let showSubForm = false;
@@ -957,9 +858,7 @@
       document.querySelectorAll(".nav-btn").forEach(b => {
         b.classList.toggle("active", b.dataset.mod === mod);
       });
-      if (mod === "maclar" && futbolKaynak === "canli" && canliMaclar.length === 0) {
-        fetchCanliMaclar();
-      }
+
       renderAll();
     }
 
@@ -988,7 +887,7 @@
         { id: "medya", icon: MOD_ICONS.medya, title: "Kitap • Film • Oyun", count: state.medya.length, sub: "Kişisel arşiv" },
         { id: "spor", icon: MOD_ICONS.spor, title: "Spor Programı", count: getActiveSporDaysCount() + " antrenman günü", sub: "7 günlük program & ağırlık" },
         { id: "gorev", icon: MOD_ICONS.gorev, title: "Görevler", count: state.gorevler.filter(x => !x.tamam).length + " açık", sub: "Yapılacaklar listesi" },
-        { id: "maclar", icon: MOD_ICONS.maclar, title: "Futbol", count: (canliMaclar.length || state.maclar.length) + " maç", sub: canliMaclar.length ? "Canlı fikstür aktif" : "Avrupa Kupaları & Ligler" }
+        { id: "maclar", icon: MOD_ICONS.maclar, title: "Futbol", count: "Canlı & Puan", sub: "Süper Lig, Avrupa & Skorlar" }
       ];
       document.getElementById("moduleGrid").innerHTML = cards.map(c => `
         <div class="mod-card ${currentMod === c.id ? "active" : ""}" onclick="selectModule('${c.id}')">
@@ -1547,135 +1446,66 @@
       `;
     }
 
-    /* FUTBOL PANELİ */
-    function setFutbolKaynak(kaynak) {
-      futbolKaynak = kaynak;
-      if (kaynak === "canli" && canliMaclar.length === 0) {
-        fetchCanliMaclar();
+    /* FUTBOL PANELİ — UYGULAMA İÇİ PUAN DURUMU & CANLI SKOR WIDGET */
+    function setFutbolLeague(key) {
+      futbolLeagueKey = key;
+      renderPanel();
+    }
+
+    function setFutbolViewTab(tab) {
+      futbolViewTab = tab;
+      renderPanel();
+    }
+
+    function reloadFutbolFrame() {
+      const fr = document.getElementById("futbolEmbedFrame");
+      if (fr) {
+        const src = fr.src;
+        fr.src = "";
+        setTimeout(() => { fr.src = src; }, 50);
       }
-      renderPanel();
     }
-
-    function setFutbolTab(tab) {
-      futbolTab = tab;
-      seciliLig = "Tümü";
-      seciliKupa = "Tümü";
-      renderPanel();
-    }
-
-    function setSeciliLig(lig) { seciliLig = lig; renderPanel(); }
-    function setSeciliKupa(kupa) { seciliKupa = kupa; renderPanel(); }
 
     function renderFutbolPanel() {
       const panel = document.getElementById("activePanel");
-      const kaynakListe = futbolKaynak === "canli" ? canliMaclar : state.maclar;
-      const liste = kaynakListe.filter(m => {
-        const kat = m.kategori || (LIGLER.includes(m.lig) ? "lig" : "avrupa");
-        if (futbolTab === "avrupa") {
-          if (seciliKupa !== "Tümü") return kat === "avrupa" && m.lig === seciliKupa;
-          return kat === "avrupa";
-        }
-        if (seciliLig !== "Tümü") return kat === "lig" && m.lig === seciliLig;
-        return kat === "lig";
-      });
+      const currentLeague = FUTBOL_EMBED_LEAGUES.find(l => l.key === futbolLeagueKey) || FUTBOL_EMBED_LEAGUES[0];
+      const themeParam = theme.light ? "light" : "dark";
+      const rawUrl = futbolViewTab === "puan" ? currentLeague.standingsUrl : currentLeague.livescoreUrl;
+      const frameUrl = rawUrl.replace(/theme=(dark|light)/, `theme=${themeParam}`);
 
       panel.innerHTML = `
         <div class="panel-header">
-          <h2>Futbol</h2>
-          <button type="button" class="btn-ghost" onclick="fetchCanliMaclar(true)" ${canliYukleniyor ? "disabled" : ""}>
-            ${canliYukleniyor ? "⏳ Çekiliyor..." : "🔄 Canlı Yenile"}
-          </button>
+          <h2>Futbol — ${futbolViewTab === "puan" ? `${currentLeague.name} Puan Durumu` : "Canlı Skorlar & Fikstür"}</h2>
+          <button type="button" class="btn-ghost" onclick="reloadFutbolFrame()">🔄 Yenile</button>
         </div>
+
         <div class="tabs">
-          <button class="tab ${futbolKaynak === "canli" ? "active" : ""}" onclick="setFutbolKaynak('canli')">🌐 Canlı Fikstür (${canliMaclar.length})</button>
-          <button class="tab ${futbolKaynak === "manuel" ? "active" : ""}" onclick="setFutbolKaynak('manuel')">📌 Manuel Listem (${state.maclar.length})</button>
+          <button class="tab ${futbolViewTab === "puan" ? "active" : ""}" onclick="setFutbolViewTab('puan')">📊 Lig Puan Durumu & Fikstür</button>
+          <button class="tab ${futbolViewTab === "canli" ? "active" : ""}" onclick="setFutbolViewTab('canli')">⚽ Canlı Skorlar</button>
         </div>
-        ${futbolKaynak === "canli" ? `
-          <div class="live-toolbar">
-            <span>${canliYukleniyor ? "İnternetten güncel fikstür ve skorlar çekiliyor..." : (canliSonGuncelleme ? `Son güncelleme: ${canliSonGuncelleme} (7 günlük fikstür)` : "Canlı fikstür hazır")}</span>
-            ${canliHata ? `<span style="color:var(--red)">${canliHata}</span>` : ""}
-          </div>
-        ` : ""}
-        <div class="tabs">
-          <button class="tab ${futbolTab === "avrupa" ? "active" : ""}" onclick="setFutbolTab('avrupa')">Avrupa Kupaları</button>
-          <button class="tab ${futbolTab === "ligler" ? "active" : ""}" onclick="setFutbolTab('ligler')">Ligler</button>
-        </div>
-        ${futbolTab === "ligler" ? `
+
+        ${futbolViewTab === "puan" ? `
           <div class="tabs">
-            ${["Tümü", ...LIGLER].map(l => `
-              <button class="tab ${seciliLig === l ? "active" : ""}" onclick="setSeciliLig('${l}')">
-                ${l !== "Tümü" ? getLeagueBadgeHtml(l) : ""}
-                <span>${l}</span>
+            ${FUTBOL_EMBED_LEAGUES.map(l => `
+              <button class="tab ${futbolLeagueKey === l.key ? "active" : ""}" onclick="setFutbolLeague('${l.key}')">
+                ${getLeagueBadgeHtml(l.name)}
+                <span>${l.name}</span>
               </button>
             `).join("")}
           </div>
-        ` : `
-          <div class="tabs">
-            ${["Tümü", ...AVRUPA_KUPALARI].map(k => `
-              <button class="tab ${seciliKupa === k ? "active" : ""}" onclick="setSeciliKupa('${k}')">${k}</button>
-            `).join("")}
-          </div>
-        `}
-        ${futbolKaynak === "manuel" ? `
-          <div class="form-row">
-            <div class="form-inline">
-              <select id="macKat" onchange="toggleMacLigSelect()">
-                <option value="lig" ${futbolTab === "ligler" ? "selected" : ""}>Lig</option>
-                <option value="avrupa" ${futbolTab === "avrupa" ? "selected" : ""}>Avrupa Kupası</option>
-              </select>
-              <select id="macLigSec">
-                ${LIGLER.map(l => `<option value="${l}" ${seciliLig === l ? "selected" : ""}>${l}</option>`).join("")}
-              </select>
-              <select id="macKupaSec" style="display:none">
-                ${AVRUPA_KUPALARI.map(k => `<option value="${k}" ${seciliKupa === k ? "selected" : ""}>${k}</option>`).join("")}
-              </select>
-            </div>
-            <div class="form-inline">
-              <input id="macAd" placeholder="Maç (ör. Arsenal - Liverpool)" />
-              <input id="macSaat" placeholder="Saat (ör. 22:00)" />
-            </div>
-            <input id="macKanal" placeholder="Kanal (ör. beIN Sports 3 / TRT 1)" />
-            <button class="btn-primary" onclick="addMac()">+ Maç Ekle</button>
-          </div>
         ` : ""}
-        <div class="list">
-          ${futbolKaynak === "canli"
-            ? (canliYukleniyor && liste.length === 0
-                ? '<div class="empty">Canlı maçlar ve fikstür yükleniyor...</div>'
-                : (liste.map(m => `
-                  <div class="item">
-                    <div class="item-main">
-                      <div class="item-title">${m.mac}</div>
-                      <div class="item-meta">
-                        <span class="league-inline">${getLeagueBadgeHtml(m.lig)}<span>${m.lig}</span></span> • ${m.durumBadge}${m.kanal ? ` • <span class="channel-pill">${m.kanal}</span>` : ""}
-                      </div>
-                    </div>
-                  </div>
-                `).join("") || '<div class="empty">Bu lig/kupa için yakın tarihte maç bulunamadı.</div>'))
-            : (liste.map(m => `
-              <div class="item">
-                <div class="item-main">
-                  <div class="item-title">${m.mac}</div>
-                  <div class="item-meta">
-                    <span class="league-inline">${getLeagueBadgeHtml(m.lig)}<span>${m.lig}</span></span> • Saat ${m.saat} • <span class="channel-pill">${m.kanal}</span>
-                  </div>
-                </div>
-                <button class="chip del" onclick="removeItem('maclar', ${m.id})">Sil</button>
-              </div>
-            `).join("") || '<div class="empty">Bu seçime ait maç kaydı yok.</div>')
-          }
+
+        <div style="border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--bg);">
+          <iframe
+            id="futbolEmbedFrame"
+            src="${frameUrl}"
+            style="width:100%;height:640px;border:none;display:block;"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+            sandbox="allow-scripts allow-same-origin"
+          ></iframe>
         </div>
       `;
-      if (futbolKaynak === "manuel") toggleMacLigSelect();
-    }
-
-    function toggleMacLigSelect() {
-      const kat = document.getElementById("macKat")?.value;
-      const ligSec = document.getElementById("macLigSec");
-      const kupaSec = document.getElementById("macKupaSec");
-      if (!ligSec || !kupaSec) return;
-      ligSec.style.display = kat === "lig" ? "block" : "none";
-      kupaSec.style.display = kat === "avrupa" ? "block" : "none";
     }
 
     function addAbonelik() {
@@ -1818,7 +1648,6 @@
 
     applyTheme();
     renderAll();
-    fetchCanliMaclar();
   </script>
 </body>
 </html>
